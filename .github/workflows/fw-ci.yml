@@ -5,11 +5,13 @@ on:
     branches: [master, dev, dev-*]
     paths:
       - "fw/**"
+      - "!fw/**/*.md"
       - ".github/workflows/fw-ci.yml"
   pull_request:
     branches: [master, dev, dev-*]
     paths:
       - "fw/**"
+      - "!fw/**/*.md"
       - ".github/workflows/fw-ci.yml"
 
 jobs:

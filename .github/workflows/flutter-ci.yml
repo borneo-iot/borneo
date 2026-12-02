@@ -7,11 +7,13 @@ on:
     branches: [master]
     paths:
       - 'client/**'
+      - '!client/**/*.md'
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     branches: [master]
     paths:
       - 'client/**'
+      - '!client/**/*.md'
       - '.github/workflows/flutter-ci.yml'
   workflow_dispatch:
 env:

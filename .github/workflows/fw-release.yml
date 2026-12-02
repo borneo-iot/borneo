@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - "fw/**"
+      - "!fw/**/*.md"
       - ".github/workflows/fw-release.yml"
   workflow_dispatch:
   schedule:
