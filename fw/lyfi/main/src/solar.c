@@ -53,7 +53,7 @@ static float solar_altitude_to_brightness_ratio(float altitude_deg)
             return y0 + (y1 - y0) * (altitude_deg - x0) / (x1 - x0);
         }
     }
-    return 100.0f;
+    return solar_lux_table[sizeof(solar_lux_table) / sizeof(solar_lux_table[0]) - 1].brightness;
 }
 
 static float solar_time_for_altitude(float latitude, float decl, float noon, float altitude_deg, int afternoon)
@@ -205,31 +205,46 @@ int solar_generate_instants(float latitude, float decl, float sunrise, float noo
         return -EINVAL;
     }
 
-    static const float altitudes[] = {
-        0.0f, 15.0f, 30.0f, 45.0f, 60.0f, 75.0f, 90.0f, 75.0f, 60.0f, 45.0f, 30.0f, 15.0f, 0.0f,
-    };
-    static const int count = sizeof(altitudes) / sizeof(altitudes[0]);
+    if (!isfinite(latitude) || !isfinite(decl) || !isfinite(sunrise) ||
+        !isfinite(noon) || !isfinite(sunset) || latitude < -90.0f || latitude > 90.0f ||
+        sunset <= sunrise || noon < sunrise || noon > sunset) {
+        return -EINVAL;
+    }
 
-    int idx = 0;
-    for (int i = 0; i < count; ++i) {
-        int afternoon = (i > 6) ? 1 : 0;
-        float t = solar_time_for_altitude(latitude, decl, noon, altitudes[i], afternoon);
-        float brightness = solar_altitude_to_brightness_ratio(altitudes[i]);
-        if (t < 0.0f) {
-            if (idx > 0) {
-                instants[idx].time = instants[idx - 1].time;
-                instants[idx].brightness = instants[idx - 1].brightness;
-            }
-            else {
-                instants[idx].time = sunrise;
-                instants[idx].brightness = 0.0f;
-            }
+    // At solar noon, the sun's altitude is 90 degrees minus its angular
+    // distance from the observer's latitude. Avoid sampling fixed altitudes
+    // that cannot occur on short winter days. Such samples previously reused
+    // the prior time/value, flattening the curve at the last reachable level.
+    const float max_altitude = fmaxf(0.0f, 90.0f - fabsf(latitude - decl));
+    const int intervals_per_half_day = (SOLAR_INSTANTS_COUNT - 1) / 2;
+
+    for (int i = 0; i <= intervals_per_half_day; ++i) {
+        const float altitude = max_altitude * (float)i / (float)intervals_per_half_day;
+        const float brightness = solar_altitude_to_brightness_ratio(altitude);
+
+        if (i == 0) {
+            instants[0] = (struct solar_instant){ .time = sunrise, .brightness = 0.0f };
+            instants[SOLAR_INSTANTS_COUNT - 1]
+                = (struct solar_instant){ .time = sunset, .brightness = 0.0f };
+            continue;
         }
-        else {
-            instants[idx].time = t;
-            instants[idx].brightness = brightness;
+
+        if (i == intervals_per_half_day) {
+            instants[i] = (struct solar_instant){ .time = noon, .brightness = brightness };
+            instants[SOLAR_INSTANTS_COUNT - 1 - i]
+                = (struct solar_instant){ .time = noon, .brightness = brightness };
+            continue;
         }
-        idx++;
+
+        const float morning_time = solar_time_for_altitude(latitude, decl, noon, altitude, 0);
+        const float evening_time = solar_time_for_altitude(latitude, decl, noon, altitude, 1);
+        if (morning_time < sunrise || morning_time > noon || evening_time < noon || evening_time > sunset) {
+            return -ERANGE;
+        }
+
+        instants[i] = (struct solar_instant){ .time = morning_time, .brightness = brightness };
+        instants[SOLAR_INSTANTS_COUNT - 1 - i]
+            = (struct solar_instant){ .time = evening_time, .brightness = brightness };
     }
 
     return 0;
