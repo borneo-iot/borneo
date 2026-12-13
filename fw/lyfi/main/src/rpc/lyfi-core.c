@@ -132,6 +132,9 @@ int bo_rpc_borneo_lyfi_schedule_put(const CborValue* args, CborEncoder* retvals)
     CborValue root_array;
     BO_TRY(cbor_value_enter_container(&container, &root_array));
     BO_TRY(cbor_value_get_array_length(&container, &item_count));
+    if (item_count > LYFI_LEDC_SCHEDULER_ITEMS_CAPACITY) {
+        return -EINVAL;
+    }
     scheduler.item_count = item_count;
     ESP_LOGI(TAG, "received schedule, item count: %u", item_count);
     for (size_t i = 0; i < item_count; i++) {
